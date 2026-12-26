@@ -1,6 +1,7 @@
 # 6502 Assembly Source Code Collection for Apple II
 
-This folder includes a set of 6502 assembly source files tailored for the Apple II ecosystem. It focuses on disk utilities that allow you to manage, access, and manipulate disk data efficiently.
+This folder includes a set of 6502 assembly source files for the Apple II ecosystem. 
+It focuses on disk utilities that allow you to manage, access, and manipulate disk data efficiently.
 
 ## Overview
 
