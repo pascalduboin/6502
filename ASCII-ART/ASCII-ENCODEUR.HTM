@@ -1,0 +1,201 @@
+<!doctype html><html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Encodeur ASCII-ART</title>
+
+<style>
+:root{--bg:#000;--panel:#0a0d0a;--text:#d6e6d6;--muted:#7d927d;--accent:#4fb34f;--apple:#33ff66;--warn:#e6c34a;--border:#1f2a1f;--mono:ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+h1{margin:0 0 4px;color:var(--accent);font-size:18px}
+p{margin:0 0 12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+label{display:block;margin:0 0 4px;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+textarea,.opts input:is([type=number],[type=text]){background:var(--panel);border:1px solid var(--border);font-family:var(--mono);font-size:13px}
+textarea{display:block;width:100%;height:462px;padding:8px;color:var(--apple);border-radius:6px;line-height:1.3;white-space:pre;resize:vertical}
+.code{position:relative}
+.code textarea{padding:46px 8px 8px 48px}
+.code::before{content:'';position:absolute;top:1px;left:1px;width:39px;height:39px;background:var(--panel);border:solid var(--border);border-width:0 1px 1px 0;border-radius:5px 0 0}
+.gutter,.ruler{position:absolute;overflow:hidden;background:var(--panel);pointer-events:none;user-select:none}
+.ruler{top:1px;left:40px;height:39px;border-bottom:1px solid var(--border)}
+#cols{padding:3px 0 0 9px;color:var(--muted);font:13px/1.3 var(--mono);white-space:pre}
+.gutter{top:40px;left:1px;width:39px;border-right:1px solid var(--border);border-radius:0 0 0 5px}
+#nums{padding:7px 6px 8px 0;color:var(--muted);font:13px/1.3 var(--mono);text-align:right;white-space:pre}
+.opts{display:flex;flex-wrap:wrap;align-items:end;gap:12px 20px;margin:0 0 12px}
+.opts input:is([type=number],[type=text]){width:110px;padding:4px 6px;color:var(--text);border-radius:4px}
+.opts .check{display:flex;align-items:center;gap:6px;color:var(--text);font-size:13px;text-transform:none;letter-spacing:0}
+button{padding:5px 12px;background:#102010;color:var(--text);border:1px solid var(--accent);border-radius:4px;font:inherit;cursor:pointer}
+#artinfo,#outinfo{color:var(--muted);font:12px/1.4 var(--mono)}
+.head{display:flex;align-items:baseline;gap:8px}
+#info{margin:8px 0 0;color:var(--muted);font:12px var(--mono);white-space:pre-wrap}
+#info .warn{color:var(--warn)}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style></head>
+
+
+<body><h1>Encodeur ASCII-ART</h1><p>Colle le dessin à gauche : les lignes HEX pour ASCII_PRT apparaissent à droite, prêtes à copier dans le source.</p>
+
+<div class="opts"><div><label for="label">Nom</label><input type="text" id="label" value="ASCII_1" maxlength="10"></div><div><label for="vtab">VTAB (0-23)</label><input type="number" id="vtab" value="7" min="0" max="23"></div><div><label for="htab">HTAB (0-79)</label><input type="number" id="htab" value="42" min="0" max="79"></div><div><label class="check"><input type="checkbox" id="skip" checked> Espaces = saut (rien n'est écrit)</label></div><div><button type="button" id="copy">Copier les lignes HEX</button></div></div>
+
+<div class="grid"><div><div class="head"><label for="art">Dessin :</label><span id="artinfo"></span></div><div class="code"><textarea id="art" spellcheck="false" wrap="off">
+          ,-----' |   _   &lt;'__`)
+          | //  : | -'     )o \\
+          | //  : |  ---   \__;`
+          | //  : | -._      |\`\ |
+          `-----._|     __  // ( \|
+           _/___\_    //)_`//  | ||]
+     _____[_______]_[~~-_ (.L_/  ||
+    [____________________]' `\_,/'/
+      ||| /          |||  ,___,'./
+      ||| \          |||,'______|
+      ||| /          /|| I==||
+      ||| \       __/_||  __||__
+  -----||-/------`-._/||-o--o---o---</textarea><div class="ruler" aria-hidden="true"><div id="cols"></div></div><div class="gutter" aria-hidden="true"><div id="nums"></div></div></div></div><div><div class="head"><label for="out">LISA :</label><span id="outinfo"></span></div><textarea id="out" spellcheck="false" wrap="off" readonly></textarea><div id="info"></div></div></div>
+
+
+<script>'use strict';
+
+const LISA_ART_MAX=63,LISA_ART_NL_MAX=30;
+const LISA_HEX=Array.from({length:256},(_,b)=>b.toString(16).toUpperCase().padStart(2,'0'));
+
+function lisaArtEncode(text,vtab,htab,spacesSkip){
+    const rows=text.replace(/\r\n?/g,'\n').replace(/\t/g,' ').split('\n').map(r=>r.replace(/ +$/,''));
+    while(rows.length&&!rows[rows.length-1])rows.pop();
+
+    let bad=0;
+    const ascii=ch=>{const code=ch.codePointAt(0);if(code>=32&&code<=126)return ch;bad++;return'?';};
+    const lines=rows.slice(0,24-vtab).map(row=>{
+        const cells=[...row].slice(0,80-htab).map(ascii);
+        while(spacesSkip&&cells.length&&cells[cells.length-1]===' ')cells.pop();
+        return cells;
+    });
+    while(lines.length&&!lines[lines.length-1].length)lines.pop();
+
+    // Lignes vides du haut : comptées dans VTAB, elles ne coûtent rien
+    let top=vtab;
+    while(lines.length&&!lines[0].length){lines.shift();top++;}
+    if(!lines.length)return{bytes:[vtab&255,htab&255,0],bad,rows};
+
+    // Colonne absolue du premier caractère de chaque ligne (-1 : ligne vide)
+    const starts=lines.map(cells=>{
+        let i=0;
+        while(cells[i]===' ')i++;
+        return cells.length?htab+i:-1;
+    });
+    // Saut depuis la marge ; la routine compte les colonnes sur 8 bits, on peut donc passer par 255 -> 0
+    const gap=(k,left)=>starts[k]<0?0:(starts[k]-left)&255;
+    const cost=left=>starts.reduce(
+        (sum,_,k)=>sum+Math.ceil(Math.max(0,gap(k,left)-(k?LISA_ART_NL_MAX:0))/LISA_ART_MAX),0);
+    // Marge la moins chère ; à égalité, la plus à gauche du dessin
+    let left=Math.min(...starts.filter(start=>start>=0));
+    for(const start of starts)if(start>=0&&cost(start)<cost(left))left=start;
+    const bytes=[top&255,left&255];
+
+    const skip=n=>{
+        for(;n>0;n-=LISA_ART_MAX)bytes.push(0xC0+Math.min(n,LISA_ART_MAX));
+    };
+
+    for(let k=0;k<lines.length;k++){
+        const cells=lines[k];
+        let lead=gap(k,left);
+        if(k){
+            const count=Math.min(lead,LISA_ART_NL_MAX);
+            bytes.push(1+count);
+            lead-=count;
+        }
+        skip(lead);
+
+        for(let i=starts[k]<0?0:starts[k]-htab;i<cells.length;){
+            let j=i+1;
+            while(j<cells.length&&cells[j]===cells[i])j++;
+            let run=j-i;
+            const code=cells[i].charCodeAt(0);
+            i=j;
+
+            if(code===32&&spacesSkip){skip(run);continue;}
+            for(;run>=3;run-=LISA_ART_MAX)bytes.push(0x80+Math.min(run,LISA_ART_MAX),code);
+            for(;run>0;run--)bytes.push(code);
+        }
+    }
+    bytes.push(0);
+    return{bytes,bad,rows};
+}
+
+function lisaArtLines(label,bytes){
+    const hex=bytes.map(b=>LISA_HEX[b]);
+    const out=[`${label}:`,` HEX ${hex[0]}${hex[1]}`];
+    for(let i=2;i<hex.length;i+=16)out.push(` HEX ${hex.slice(i,i+16).join('')}`);
+    return out;
+}
+
+const ui=Object.fromEntries(
+    ['art','nums','cols','vtab','htab','label','skip','out','info','artinfo','outinfo','copy']
+        .map(id=>[id,document.getElementById(id)])
+);
+// Accord français : singulier pour 0 et 1
+const nb=(n,word)=>`${n} ${word}${n>1?'s':''}`;
+const clamp=(value,max)=>Math.max(0,Math.min(max,parseInt(value,10)||0));
+
+// Les numéros suivent le défilement du dessin, sans recouvrir ses barres de défilement
+const syncNums=()=>{
+    ui.nums.style.transform=`translateY(${-ui.art.scrollTop}px)`;
+    ui.cols.style.transform=`translateX(${-ui.art.scrollLeft}px)`;
+    ui.nums.parentNode.style.height=`${ui.art.clientHeight-39}px`;
+    ui.cols.parentNode.style.width=`${ui.art.clientWidth-39}px`;
+};
+ui.art.addEventListener('scroll',syncNums);
+new ResizeObserver(syncNums).observe(ui.art);
+
+function update(){
+    const vtab=clamp(ui.vtab.value,23),htab=clamp(ui.htab.value,79);
+    const label=(ui.label.value.trim().toUpperCase().replace(/[^A-Z0-9._]/g,'')||'ASCII_1').slice(0,10);
+    const{bytes,bad,rows}=lisaArtEncode(ui.art.value,vtab,htab,ui.skip.checked);
+    const width=rows.reduce((max,row)=>Math.max(max,[...row].length),0);
+    const warnings=[];
+
+    // Position à l'écran, de VTAB et HTAB à la fin du dessin ; au-delà de 23 et de 79, rien n'est écrit
+    const range=(start,count,end)=>Array.from({length:Math.min(count,end-start)},(_,i)=>start+i);
+    const cols=range(htab,width,80);
+    ui.nums.textContent=range(vtab,rows.length,24).join('\n');
+    // Dizaines au-dessus (à la première colonne, puis à chaque changement), unités en dessous
+    ui.cols.textContent=cols.map((n,i)=>n>9&&(!i||n%10===0)?Math.floor(n/10):' ').join('')
+        +'\n'+cols.map(n=>n%10).join('');
+    syncNums();
+    ui.out.value=lisaArtLines(label,bytes).join('\n')+'\n';
+
+    if(bad)warnings.push(`${nb(bad,'caractère')} hors $20-$7E ${bad>1?'remplacés':'remplacé'} par « ? »`);
+    if(htab+width>80)warnings.push(`dépasse la colonne 80 : ${nb(htab+width-80,'colonne')} ${htab+width-80>1?'ne seront pas écrites':'ne sera pas écrite'}`);
+    if(vtab+rows.length>24)warnings.push(`dépasse la ligne 24 : le dessin s'arrête après ${nb(24-vtab,'ligne')}`);
+
+    // Espaces compris, sans les retours à la ligne ni les espaces de fin de ligne
+    const chars=rows.reduce((sum,row)=>sum+[...row].length,0);
+    ui.artinfo.textContent=`${nb(rows.length,'ligne')}, ${nb(chars,'caractère')}`;
+    // Gain par rapport au dessin brut (1 octet par caractère) ; négatif si le codage est plus long
+    const ratio=chars?` (${Math.round((1-bytes.length/chars)*100)} %)`:'';
+    ui.outinfo.textContent=`${nb(rows.length,'ligne')}, ${nb(width,'colonne')}, ${bytes.length} octets${ratio}`;
+    ui.info.textContent='';
+    for(const warning of warnings){
+        const node=document.createElement('div');
+        node.className='warn';
+        node.textContent='⚠ '+warning;
+        ui.info.append(node);
+    }
+}
+
+for(const id of ['art','vtab','htab','label','skip'])ui[id].addEventListener('input',update);
+
+let copyTimer;
+ui.copy.addEventListener('click',async()=>{
+    clearTimeout(copyTimer);
+    try{
+        await navigator.clipboard.writeText(ui.out.value);
+        ui.copy.textContent='Copié';
+    }catch{
+        ui.out.focus();
+        ui.out.select();
+        ui.copy.textContent='Sélectionné : ⌘C';
+    }
+    copyTimer=setTimeout(()=>{ui.copy.textContent='Copier les lignes HEX';},1500);
+});
+
+update();</script>
+
+</body></html>
